@@ -1,19 +1,22 @@
 package com.example.fitness.entity; 
 
+import jakarta.persistence.*;
 import java.time.*;
 
+@Entity @Table(name = "class_sessions")
 public class ClassSession extends BaseEntity {
-    private final Long classId;
-    private final LocalDate date;
-    private final LocalTime time;
-    private final String trainer;
-    private final int capacity;
+    private Long classId;
+    private LocalDate date;
+    private LocalTime time;
+    private String trainer;
+    private int capacity;
     private int booked;
+    protected ClassSession() {}
     public ClassSession(Long classId, LocalDate date, LocalTime time, String trainer, int capacity) {
         this.classId = classId; this.date = date; this.time = time; this.trainer = trainer; this.capacity = capacity;
     }
     /** Занимает место, если оно есть. */
-    public synchronized boolean tryBook() {
+    public boolean tryBook() {
         if (booked >= capacity) return false;
         booked++;
         return true;
@@ -23,5 +26,5 @@ public class ClassSession extends BaseEntity {
     public LocalTime getTime() { return time; }
     public String getTrainer() { return trainer; }
     public int getCapacity() { return capacity; }
-    public synchronized int getFreeSpots() { return capacity - booked; }
+    public int getFreeSpots() { return capacity - booked; }
 }

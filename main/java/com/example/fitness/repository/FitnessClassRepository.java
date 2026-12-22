@@ -1,7 +1,6 @@
-package com.example.fitness.repository; 
+package com.example.fitness.repository;
 
 import com.example.fitness.entity.FitnessClass;
-import org.springframework.stereotype.Repository;
+import org.springframework.data.jpa.repository.JpaRepository;
 
-@Repository
-public class FitnessClassRepository extends CrudStore<FitnessClass> {}
+public interface FitnessClassRepository extends JpaRepository<FitnessClass, Long> {}

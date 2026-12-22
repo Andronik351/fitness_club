@@ -5,9 +5,11 @@ import com.example.fitness.entity.*;
 import com.example.fitness.exception.ApiException;
 import com.example.fitness.repository.*;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 
 @Service
+@Transactional
 public class ClassService {
     private final FitnessClassRepository classes;
     private final ClassSessionRepository sessions;
@@ -24,13 +26,13 @@ public class ClassService {
         c.update(r.name(), r.description(), r.level());
         return ClassResponse.of(classes.save(c));
     }
-    public synchronized void delete(Long id) {
+    public void delete(Long id) {
         get(id);
-        if (sessions.findAll().stream().anyMatch(s -> s.getClassId().equals(id)))
+        if (sessions.existsByClassId(id))
             throw ApiException.conflict("Нельзя удалить занятие, у которого есть расписание");
         classes.deleteById(id);
     }
-    public synchronized SessionResponse addSession(Long classId, SessionRequest r) {
+    public SessionResponse addSession(Long classId, SessionRequest r) {
         get(classId);
         return SessionResponse.of(sessions.save(
                 new ClassSession(classId, r.date(), r.time(), r.trainer(), r.capacity())));
