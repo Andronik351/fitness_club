@@ -1,0 +1,61 @@
+package com.example.fitness.service; 
+
+import com.example.fitness.dto.MemberDtos.*;
+import com.example.fitness.entity.*;
+import com.example.fitness.gateway.SessionGateway;
+import com.example.fitness.exception.ApiException;
+import com.example.fitness.repository.*;
+import org.springframework.stereotype.Service;
+import java.time.LocalDate;
+import java.util.List;
+
+@Service
+public class MemberService {
+    private final MemberRepository members;
+    private final MembershipRepository memberships;
+    private final VisitRepository visits;
+    private final SessionGateway sessions;
+    public MemberService(MemberRepository members, MembershipRepository memberships,
+                         VisitRepository visits, SessionGateway sessions) {
+        this.members = members; this.memberships = memberships; this.visits = visits; this.sessions = sessions;
+    }
+    public synchronized MemberResponse createMember(MemberRequest r) {
+        if (members.findAll().stream().anyMatch(m -> m.getEmail().equalsIgnoreCase(r.email())))
+            throw ApiException.conflict("Email уже зарегистрирован");
+        return MemberResponse.of(members.save(new Member(r.name(), r.email(), r.phone())));
+    }
+    public synchronized MembershipResponse createMembership(MembershipRequest r) {
+        requireMember(r.memberId());
+        Membership created = new Membership(r.memberId(), r.type(), r.startDate());
+        if (of(r.memberId()).stream().anyMatch(created::overlaps))
+            throw ApiException.conflict("Абонемент пересекается с уже оформленным");
+        return MembershipResponse.of(memberships.save(created));
+    }
+    public MembershipResponse findMembership(Long id) {
+        return memberships.findById(id).map(MembershipResponse::of)
+                .orElseThrow(() -> ApiException.notFound("Абонемент не найден: " + id));
+    }
+    public List<MembershipResponse> findByMember(Long memberId) {
+        requireMember(memberId);
+        return of(memberId).stream().map(MembershipResponse::of).toList();
+    }
+    /** Главная бизнес-операция: запись на занятие. */
+    public synchronized VisitResponse registerVisit(VisitRequest r) {
+        requireMember(r.memberId());
+        LocalDate date = sessions.findDate(r.sessionId())
+                .orElseThrow(() -> ApiException.notFound("Сеанс не найден: " + r.sessionId()));
+        if (of(r.memberId()).stream().noneMatch(m -> m.statusAt(date) == Membership.Status.ACTIVE))
+            throw ApiException.conflict("Нет действующего абонемента на дату занятия");
+        if (visits.findAll().stream().anyMatch(v ->
+                v.getMemberId().equals(r.memberId()) && v.getSessionId().equals(r.sessionId())))
+            throw ApiException.conflict("Участник уже записан на этот сеанс");
+        if (!sessions.tryBook(r.sessionId())) throw ApiException.conflict("Свободных мест нет");
+        return VisitResponse.of(visits.save(new Visit(r.memberId(), r.sessionId(), date)));
+    }
+    private List<Membership> of(Long memberId) {
+        return memberships.findAll().stream().filter(m -> m.getMemberId().equals(memberId)).toList();
+    }
+    private void requireMember(Long id) {
+        if (members.findById(id).isEmpty()) throw ApiException.notFound("Участник не найден: " + id);
+    }
+}

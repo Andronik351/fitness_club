@@ -1,0 +1,24 @@
+### POST
+POST http://localhost:8080/api/members
+Content-Type: application/json
+
+{"name":"Иван","email":"ivan@example.com","phone":"+79990000000"}
+
+### POST
+POST http://localhost:8080/api/memberships
+Content-Type: application/json
+
+{"memberId":1,"type":"YEARLY","startDate":"{{$localDatetime 'YYYY-MM-DD'}}"}
+
+### POST
+POST http://localhost:8080/api/visits
+Content-Type: application/json
+
+{"memberId":1,"sessionId":1}
+
+###
+GET http://localhost:8080/api/memberships/1
+
+###
+GET http://localhost:8080/api/members/1/memberships
+
