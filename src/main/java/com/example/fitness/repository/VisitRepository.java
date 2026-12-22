@@ -1,7 +1,8 @@
-package com.example.fitness.repository; 
+package com.example.fitness.repository;
 
 import com.example.fitness.entity.Visit;
-import org.springframework.stereotype.Repository;
+import org.springframework.data.jpa.repository.*;
 
-@Repository
-public class VisitRepository extends CrudStore<Visit> {}
+public interface VisitRepository extends JpaRepository<Visit, Long> {
+    boolean existsByMemberIdAndSessionId(Long memberId, Long sessionId);
+}

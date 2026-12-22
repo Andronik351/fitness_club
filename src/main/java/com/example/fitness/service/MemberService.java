@@ -6,10 +6,12 @@ import com.example.fitness.gateway.SessionGateway;
 import com.example.fitness.exception.ApiException;
 import com.example.fitness.repository.*;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.util.List;
 
 @Service
+@Transactional
 public class MemberService {
     private final MemberRepository members;
     private final MembershipRepository memberships;
@@ -19,13 +21,13 @@ public class MemberService {
                          VisitRepository visits, SessionGateway sessions) {
         this.members = members; this.memberships = memberships; this.visits = visits; this.sessions = sessions;
     }
-    public synchronized MemberResponse createMember(MemberRequest r) {
-        if (members.findAll().stream().anyMatch(m -> m.getEmail().equalsIgnoreCase(r.email())))
+    public MemberResponse createMember(MemberRequest r) {
+        if (members.existsByEmailIgnoreCase(r.email()))
             throw ApiException.conflict("Email уже зарегистрирован");
         return MemberResponse.of(members.save(new Member(r.name(), r.email(), r.phone())));
     }
-    public synchronized MembershipResponse createMembership(MembershipRequest r) {
-        requireMember(r.memberId());
+    public MembershipResponse createMembership(MembershipRequest r) {
+        lockMember(r.memberId());
         Membership created = new Membership(r.memberId(), r.type(), r.startDate());
         if (of(r.memberId()).stream().anyMatch(created::overlaps))
             throw ApiException.conflict("Абонемент пересекается с уже оформленным");
@@ -40,20 +42,24 @@ public class MemberService {
         return of(memberId).stream().map(MembershipResponse::of).toList();
     }
     /** Главная бизнес-операция: запись на занятие. */
-    public synchronized VisitResponse registerVisit(VisitRequest r) {
-        requireMember(r.memberId());
+    public VisitResponse registerVisit(VisitRequest r) {
+        lockMember(r.memberId());
         LocalDate date = sessions.findDate(r.sessionId())
                 .orElseThrow(() -> ApiException.notFound("Сеанс не найден: " + r.sessionId()));
         if (of(r.memberId()).stream().noneMatch(m -> m.statusAt(date) == Membership.Status.ACTIVE))
             throw ApiException.conflict("Нет действующего абонемента на дату занятия");
-        if (visits.findAll().stream().anyMatch(v ->
-                v.getMemberId().equals(r.memberId()) && v.getSessionId().equals(r.sessionId())))
+        if (visits.existsByMemberIdAndSessionId(r.memberId(), r.sessionId()))
             throw ApiException.conflict("Участник уже записан на этот сеанс");
+        Visit visit = visits.saveAndFlush(new Visit(r.memberId(), r.sessionId(), date));
+        // Если мест нет, исключение откатывает транзакцию вместе с сохранённым посещением
         if (!sessions.tryBook(r.sessionId())) throw ApiException.conflict("Свободных мест нет");
-        return VisitResponse.of(visits.save(new Visit(r.memberId(), r.sessionId(), date)));
+        return VisitResponse.of(visit);
     }
     private List<Membership> of(Long memberId) {
-        return memberships.findAll().stream().filter(m -> m.getMemberId().equals(memberId)).toList();
+        return memberships.findByMemberId(memberId);
+    }
+    private void lockMember(Long id) {
+        if (members.findForUpdate(id).isEmpty()) throw ApiException.notFound("Участник не найден: " + id);
     }
     private void requireMember(Long id) {
         if (members.findById(id).isEmpty()) throw ApiException.notFound("Участник не найден: " + id);
