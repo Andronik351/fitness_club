@@ -1,5 +1,6 @@
 package com.example.fitness.service; 
 
+import com.example.fitness.cache.MemberCache;
 import com.example.fitness.dto.MemberDtos.*;
 import com.example.fitness.entity.*;
 import com.example.fitness.gateway.SessionGateway;
@@ -17,9 +18,12 @@ public class MemberService {
     private final MembershipRepository memberships;
     private final VisitRepository visits;
     private final SessionGateway sessions;
+    private final MemberCache cache;
     public MemberService(MemberRepository members, MembershipRepository memberships,
-                         VisitRepository visits, SessionGateway sessions) {
+                         VisitRepository visits, SessionGateway sessions,
+                         MemberCache cache) {
         this.members = members; this.memberships = memberships; this.visits = visits; this.sessions = sessions;
+        this.cache = cache;
     }
     public MemberResponse createMember(MemberRequest r) {
         if (members.existsByEmailIgnoreCase(r.email()))
@@ -31,15 +35,33 @@ public class MemberService {
         Membership created = new Membership(r.memberId(), r.type(), r.startDate());
         if (of(r.memberId()).stream().anyMatch(created::overlaps))
             throw ApiException.conflict("Абонемент пересекается с уже оформленным");
-        return MembershipResponse.of(memberships.save(created));
+        Membership saved = memberships.save(created);
+        cache.evictMembershipsAfterCommit(r.memberId());
+        return MembershipResponse.of(saved);
+    }
+    public MemberResponse findMember(Long id) {
+        return cache.getMember(id).orElseGet(() -> {
+            MemberResponse found = members.findById(id).map(MemberResponse::of)
+                    .orElseThrow(() -> ApiException.notFound("Участник не найден: " + id));
+            cache.putMember(found);
+            return found;
+        });
     }
     public MembershipResponse findMembership(Long id) {
-        return memberships.findById(id).map(MembershipResponse::of)
-                .orElseThrow(() -> ApiException.notFound("Абонемент не найден: " + id));
+        return cache.getMembership(id).orElseGet(() -> {
+            MembershipResponse found = memberships.findById(id).map(MembershipResponse::of)
+                    .orElseThrow(() -> ApiException.notFound("Абонемент не найден: " + id));
+            cache.putMembership(found);
+            return found;
+        });
     }
     public List<MembershipResponse> findByMember(Long memberId) {
-        requireMember(memberId);
-        return of(memberId).stream().map(MembershipResponse::of).toList();
+        return cache.getMemberships(memberId).orElseGet(() -> {
+            requireMember(memberId);
+            List<MembershipResponse> found = of(memberId).stream().map(MembershipResponse::of).toList();
+            cache.putMemberships(memberId, found);
+            return found;
+        });
     }
     /** Главная бизнес-операция: запись на занятие. */
     public VisitResponse registerVisit(VisitRequest r) {
