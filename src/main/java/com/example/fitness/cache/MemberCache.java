@@ -1,12 +1,15 @@
 package com.example.fitness.cache;
 
+   
+
+
 import com.example.fitness.dto.MemberDtos.*;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.*;
 import tools.jackson.databind.ObjectMapper;
 import java.time.*;
-import java.util.*;
+import java.util.*; /**s */
 
 /** Cache-aside: чтение из Redis, при промахе сервис идёт в БД и кладёт результат сюда. */
 @Component
