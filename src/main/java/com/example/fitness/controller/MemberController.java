@@ -15,6 +15,8 @@ public class MemberController {
 
     @PostMapping("/members") @ResponseStatus(HttpStatus.CREATED)
     public MemberResponse create(@Valid @RequestBody MemberRequest r) { return service.createMember(r); }
+    @GetMapping("/members/{id}")
+    public MemberResponse member(@PathVariable Long id) { return service.findMember(id); }
     @PostMapping("/memberships") @ResponseStatus(HttpStatus.CREATED)
     public MembershipResponse createMembership(@Valid @RequestBody MembershipRequest r) { return service.createMembership(r); }
     @GetMapping("/memberships/{id}")
