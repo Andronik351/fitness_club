@@ -1,7 +1,9 @@
-package com.example.fitness.repository; 
+package com.example.fitness.repository;
 
 import com.example.fitness.entity.Membership;
-import org.springframework.stereotype.Repository;
+import org.springframework.data.jpa.repository.*;
+import java.util.List;
 
-@Repository
-public class MembershipRepository extends CrudStore<Membership> {}
+public interface MembershipRepository extends JpaRepository<Membership, Long> {
+    List<Membership> findByMemberId(Long memberId);
+}

@@ -12,6 +12,11 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ApiException.class)
     ProblemDetail api(ApiException e) { return ProblemDetail.forStatusAndDetail(e.getStatus(), e.getMessage()); }
 
+    @ExceptionHandler(org.springframework.dao.DataIntegrityViolationException.class)
+    ProblemDetail integrity(Exception e) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, "Нарушено ограничение целостности данных");
+    }
+
     @ExceptionHandler(MethodArgumentNotValidException.class)
     ProblemDetail invalid(MethodArgumentNotValidException e) {
         String detail = e.getBindingResult().getFieldErrors().stream()
