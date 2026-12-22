@@ -8,6 +8,8 @@ import com.example.fitness.exception.ApiException;
 import com.example.fitness.repository.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.example.fitness.events.FitnessEvent;
+import org.springframework.context.ApplicationEventPublisher;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -19,11 +21,13 @@ public class MemberService {
     private final VisitRepository visits;
     private final SessionGateway sessions;
     private final MemberCache cache;
+    private final ApplicationEventPublisher publisher;
     public MemberService(MemberRepository members, MembershipRepository memberships,
                          VisitRepository visits, SessionGateway sessions,
-                         MemberCache cache) {
+                         MemberCache cache, ApplicationEventPublisher publisher) {
         this.members = members; this.memberships = memberships; this.visits = visits; this.sessions = sessions;
         this.cache = cache;
+        this.publisher = publisher;
     }
     public MemberResponse createMember(MemberRequest r) {
         if (members.existsByEmailIgnoreCase(r.email()))
@@ -37,6 +41,7 @@ public class MemberService {
             throw ApiException.conflict("Абонемент пересекается с уже оформленным");
         Membership saved = memberships.save(created);
         cache.evictMembershipsAfterCommit(r.memberId());
+        publisher.publishEvent(FitnessEvent.of("MembershipActivated", r.memberId(), saved.getId()));
         return MembershipResponse.of(saved);
     }
     public MemberResponse findMember(Long id) {
@@ -63,6 +68,7 @@ public class MemberService {
             return found;
         });
     }
+    public long countVisits(Long memberId) { return visits.countByMemberId(memberId); }
     /** Главная бизнес-операция: запись на занятие. */
     public VisitResponse registerVisit(VisitRequest r) {
         lockMember(r.memberId());
@@ -75,6 +81,7 @@ public class MemberService {
         Visit visit = visits.saveAndFlush(new Visit(r.memberId(), r.sessionId(), date));
         // Если мест нет, исключение откатывает транзакцию вместе с сохранённым посещением
         if (!sessions.tryBook(r.sessionId())) throw ApiException.conflict("Свободных мест нет");
+        publisher.publishEvent(FitnessEvent.of("VisitRegistered", r.memberId(), visit.getId()));
         return VisitResponse.of(visit);
     }
     private List<Membership> of(Long memberId) {
